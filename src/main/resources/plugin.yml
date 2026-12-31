@@ -1,0 +1,6 @@
+name: HD2Deck
+version: '${version}'
+main: com.myhd2.hd2deck.HD2Deck
+api-version: '1.21'
+depend: [HD2Game]
+description: Personal R3.1 destroyer interiors and arrival sequence

@@ -1,0 +1,53 @@
+import java.security.MessageDigest
+
+plugins { id 'java' }
+
+group = 'com.myhd2'
+version = '0.1.0'
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+repositories {
+    mavenCentral()
+    maven { url = 'https://repo.papermc.io/repository/maven-public/' }
+}
+dependencies { compileOnly 'io.papermc.paper:paper-api:1.21.1-R0.1-SNAPSHOT' }
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+jar { archiveBaseName = 'hd2deck' }
+
+// Pin the calibrated world, including collision, lighting, railings and displays.
+// Never ship level.dat, the preview player, scoreboard or single-player functions.
+def world = file('maps/expedition-deck/R3.1/Eclipse-R3.1-World.zip')
+def verifyWorld = tasks.register('verifyWorld') {
+    inputs.file world
+    doLast {
+        def actual = MessageDigest.getInstance('SHA-256').digest(world.bytes).encodeHex().toString()
+        if (actual != '52754e65a86edfd787a692d0c20e90e9bb873c0fd2f48a040d7d085ae68233ba')
+            throw new GradleException('Unexpected Eclipse R3.1 source. Check the template and cryopod anchors.')
+    }
+}
+processResources {
+    dependsOn verifyWorld
+    filesMatching('plugin.yml') { expand(version: project.version) }
+    from(zipTree(world)) {
+        include 'Eclipse-R3.1/region/r.0.0.mca', 'Eclipse-R3.1/entities/r.0.0.mca'
+    }
+}
+def clientPack = tasks.register('clientPack', Copy) {
+    dependsOn verifyWorld
+    from(zipTree(world)) {
+        include 'Eclipse-R3.1/resources.zip'
+        eachFile { path = 'HD2Deck-R3.1.zip' }
+        includeEmptyDirs = false
+    }
+    into layout.buildDirectory.dir('client')
+}
+tasks.named('assemble') { dependsOn clientPack }
+def deckContract = tasks.register('deckContract', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.myhd2.hd2deck.DeckContractTest'
+}
+tasks.named('check') { dependsOn deckContract }
+
+// cross-classloader pure-JDK JVM service bridge (shares map via System.getProperties)
+sourceSets.main.java.srcDir('shared/hd2-service-bridge/src/main/java')
